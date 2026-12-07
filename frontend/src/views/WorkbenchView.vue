@@ -28,6 +28,14 @@
       </span>
     </p>
 
+    <div v-if="meta.key === 'pruning_record'" class="review-entry-banner" data-testid="pruning-review-entry">
+      <div>
+        <strong>逐笔复查批次已上线</strong>
+        <span>选择 A/B/C 多处剪口批量复查、保存批次回执，单条失败可在原批次续做，并凭回执预约光照联合复测。</span>
+      </div>
+      <RouterLink class="btn primary" to="/pruning-review" data-testid="go-review-batch">进入修剪复查批次</RouterLink>
+    </div>
+
     <form class="filter-bar" @submit.prevent="reload">
       <label v-for="field in filterFields" :key="field" class="filter-item">
         <span>{{ field }}</span>
@@ -86,6 +94,8 @@
       </form>
     </div>
 
+    <LightSurveyPanel v-if="meta.key === 'light_condition'" />
+
     <footer class="page-foot">
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
       <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
@@ -96,6 +106,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 
+import LightSurveyPanel from '@/components/LightSurveyPanel.vue'
 import {
   createEntry,
   downloadEntries,
@@ -192,3 +203,22 @@ async function reload() {
 
 onMounted(reload)
 </script>
+
+<style scoped>
+.review-entry-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  background: linear-gradient(90deg, #eef5ef, #f7faf8);
+  border: 1px solid #b9d2c2;
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin: 12px 0;
+  font-size: 13px;
+  color: #344e40;
+}
+.review-entry-banner strong { display: block; color: #173c32; font-size: 14px; margin-bottom: 2px; }
+.review-entry-banner .btn { text-decoration: none; white-space: nowrap; }
+</style>

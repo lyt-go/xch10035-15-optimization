@@ -71,6 +71,56 @@ npm run dev
 | 应急救护 | `emergency_rescue` | 救护记录 | 救护编号、古树编号、受灾类型 |
 | 保护档案 | `archive_report` | 档案记录 | 档案编号、古树编号、档案类型 |
 
+## 修剪记录逐笔复查批次（A/B/C 场景）
+
+在通用修剪记录模块之外，新增了一条**复查批次 → 批次回执 → 光照联合复测 → 原批次续做**的完整业务链，
+前端入口为侧边栏「修剪复查批次」（路由 `/pruning-review`），光照条件页底部新增「光照复测作业列表」。
+
+### 业务规则
+
+- 养护员勾选同一树冠上的多处剪口（种子场景为 **A/B/C** 三处，均在 `TREE-0002`）建立复查批次；
+  批量确认时**每一处剪口都有独立核查结果与失败原因**，确认后保存 append-only 的**复查批次回执**（`RB-…-R1`）。
+- 单条失败（如 **B 错号**：申报编号与台账/现场标牌对不上）或更正退回（如 **C 愈合不良更正**）
+  只能在**原批次续做**，续做生成 `R2/R3` 续办回执；首次回执 R1 与 **A 的完结永久保留**，
+  B/C 的更正不会抹掉 A。
+- 光照条件凭批次回执预约该片树冠的实地复测作业单（`LS-…`），联合范围取回执中**当前仍有效**的通过剪口
+  （首次为 A+C 的初始结果）。班组领工后，被退回剪口（C）从作业单范围中移除：
+  已有班组在**原作业单**内缩小范围继续测剩余地点（A），接口返回 `can_continue=true / needs_reclaim=false`；
+  范围清空才需要重新领工。实测读数回填后，实际测到的范围写入批次反馈（回给修剪班），
+  并在光照条件模块生成 `LIGH-RT-*` 实地复测记录。
+- C 的旧结论（含经办人，种子为「钱复查」）保留在核查历史中并标记作废；更正重查后同一剪口
+  **只有一份当前可用于光照验收的结果**，旧经办人仍可按 R1 回查。
+- 已在 R1 通过并被作业单引用的 **A 不能通过续做重复登记**（返回 `ok:false` 与冲突说明），
+  也不能另开新批次；未办结批次中的剪口只能回原批次续做。
+
+### 主要接口
+
+| 方法与路径 | 说明 |
+| --- | --- |
+| `GET /api/pruning-review/cuts` | 可复查剪口台账（A/B/C，含编号一致性与最新复查状态） |
+| `GET/POST /api/pruning-review/batches` | 批次列表 / 建批（`cut_codes`、`maintainer`） |
+| `GET /api/pruning-review/batches/{batch_no}` | 批次详情：逐笔历史、回执链、更正、作业单、实测反馈 |
+| `POST /api/pruning-review/batches/{batch_no}/confirm` | 首次批量确认；`items` 可省略，省略时按台账自动核查（B 自动判错号） |
+| `POST /api/pruning-review/batches/{batch_no}/continue` | 原批次续做，只受理失败/待续办项；已完结 A 被逐笔拒绝 |
+| `POST /api/pruning-review/batches/{batch_no}/corrections` | 登记 `healing_poor` / `number_fix` 更正，联动作废旧结论、推进修剪状态、退回复测剪口 |
+| `GET /api/light-surveys` | 光照复测作业列表（可按 `batch_no` 过滤），含有效范围与可否续测 |
+| `POST /api/light-surveys/book` | 凭 `receipt_no` 预约联合复测 |
+| `POST /api/light-surveys/{order_no}/claim` | 班组领工 |
+| `POST /api/light-surveys/{order_no}/return-cut` | 退回联合范围中的剪口并收缩范围 |
+| `POST /api/light-surveys/{order_no}/measure` | 回填实测读数，范围回传修剪班并写入光照记录 |
+
+### 场景走查与测试
+
+```bash
+# 后端测试（含 tests/test_review_batch.py 的完整 A/B/C 叙事，48 项全绿）
+cd backend && .venv/bin/python -m pytest tests/ -q
+
+# 起后端后，用标准库脚本原样走一遍题述流程并做 31 项断言
+WORKBENCH_DB=/tmp/review-walkthrough.sqlite3 ./backend/.venv/bin/uvicorn \
+  app.main:app --app-dir backend --host 127.0.0.1 --port 8000 &
+python3 scripts/walkthrough_review_batch.py
+```
+
 ## 约定
 
 - 全部模块共享`frontend/src/views/WorkbenchView.vue|tsx`和一套资源路由。
